@@ -10,11 +10,17 @@ on:
   pull_request:
     branches:
       - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
 
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
 
 jobs:
   terraform-ci:
@@ -79,3 +85,30 @@ jobs:
         run: |
           echo "## Azure Terraform CI Results" >> "$GITHUB_STEP_SUMMARY"
           echo "Status: Passed" >> "$GITHUB_STEP_SUMMARY"
+
+  auto-merge:
+    name: Automatically Merge PR
+    needs: terraform-ci
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.draft == false
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check Mergeability
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh pr view "$PR_NUMBER" \
+            --json mergeable,mergeStateStatus
+
+      - name: Automatically Merge into Main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh pr merge "$PR_NUMBER" --merge
