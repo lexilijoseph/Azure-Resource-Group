@@ -98,17 +98,27 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Check Mergeability
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_REPO: ${{ github.repository }}
         run: |
           gh pr view "$PR_NUMBER" \
+            --repo "$GH_REPO" \
             --json mergeable,mergeStateStatus
 
       - name: Automatically Merge into Main
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          gh pr merge "$PR_NUMBER" --merge
+          gh pr merge "$PR_NUMBER" \
+            --repo "$GH_REPO" \
+            --merge
