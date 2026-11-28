@@ -38,29 +38,39 @@ jobs:
       - name: Terraform Validate
         run: terraform validate
 
+      
       - name: Check Required Files
         shell: bash
         run: |
-          test -f versions.tf
-          test -f providers.tf
-          test -f variables.tf
-          test -f main.tf
-          test -f outputs.tf
+          required_files=(
+            "versions.tf"
+            "providers.tf"
+            "variables.tf"
+            "main.tf"
+            "outputs.tf"
+            "modules/resource-group/main.tf"
+            "modules/resource-group/variables.tf"
+            "modules/resource-group/outputs.tf"
+            "modules/storage-account/main.tf"
+            "modules/storage-account/variables.tf"
+            "modules/storage-account/outputs.tf"
+            "environments/dev/terraform.tfvars"
+          )
 
-          test -f modules/resource-group/main.tf
-          test -f modules/resource-group/variables.tf
-          test -f modules/resource-group/outputs.tf
+          missing_files=()
 
-          test -f modules/storage-account/main.tf
-          test -f modules/storage-account/variables.tf
-          test -f modules/storage-account/outputs.tf
+          for file in "${required_files[@]}"; do
+            if [ -f "$file" ]; then
+              echo "FOUND: $file"
+            else
+              echo "MISSING: $file"
+              missing_files+=("$file")
+            fi
+          done
 
-          test -f environments/dev/terraform.tfvars
+          if [ ${#missing_files[@]} -gt 0 ]; then
+            echo "Required files are missing."
+            exit 1
+          fi
 
           echo "All required files are present."
-
-      - name: CI Pipeline Summary
-        if: success()
-        run: |
-          echo "## Terraform CI Results" >> "$GITHUB_STEP_SUMMARY"
-          echo "Status: Passed" >> "$GITHUB_STEP_SUMMARY"

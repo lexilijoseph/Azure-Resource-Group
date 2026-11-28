@@ -13,7 +13,7 @@ resource_groups = {
 }
 
 storage_accounts = {
-  "stenterprisedev001" = {
+  "stenterpriselexdev2026" = {
     resource_group_key = "rg-enterprise-dev2"
     account_tier       = "Standard"
     replication_type   = "GRS"
