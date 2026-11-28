@@ -42,52 +42,87 @@
 #       with:
 #         cli_config_credentials_token: ${{ secrets.TF_API_TOKEN }}
 
-name: 'Terraform'
+
+
+name: Azure Terraform CD
 
 on:
   push:
-    branches: [ "main" ]
-  pull_request:
+    branches:
+      - main
+
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-jobs:
-  terraform:
-    name: 'Terraform'
-    runs-on: ubuntu-latest
-    environment: production
+concurrency:
+  group: azure-terraform-dev
+  cancel-in-progress: false
 
-    # Use the Bash shell regardless whether the GitHub Actions runner is ubuntu-latest, macos-latest, or windows-latest
-    defaults:
-      run:
-        shell: bash
+jobs:
+  terraform-deployment:
+    name: Azure Infrastructure Deployment
+    runs-on: ubuntu-latest
+
+    environment: dev
+
+    env:
+      ARM_USE_CLI: true
+      ARM_USE_AZUREAD: true
 
     steps:
-    # Checkout the repository to the GitHub Actions runner
-    - name: Checkout
-      uses: actions/checkout@v4
+      # 1. Checkout repository
+      - name: Checkout Repository
+        uses: actions/checkout@v4
 
-    # Install the latest version of Terraform CLI and configure the Terraform CLI configuration file with a Terraform Cloud user API token
-    - name: Setup Terraform
-      uses: hashicorp/setup-terraform@v1
-      with:
-        cli_config_credentials_token: ${{ secrets.TF_API_TOKEN }}
+      # 2. Install Terraform
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
 
-    # Initialize a new or existing Terraform working directory by creating initial files, loading any remote state, downloading modules, etc.
-    - name: Terraform Init
-      run: terraform init
+      # 3. Authenticate with Azure
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
 
-    # Checks that all Terraform configuration files adhere to a canonical format
-    - name: Terraform Format
-      run: terraform fmt -check
+      # 4. Verify Azure subscription
+      - name: Verify Azure Authentication
+        run: az account show
 
-    # Generates an execution plan for Terraform
-    - name: Terraform Plan
-      run: terraform plan -input=false
+      # 5. Terraform Initialization
+      - name: Terraform Init
+        run: |
+          terraform init \
+            -input=false \
+            -backend-config=environments/dev/backend.hcl
 
-      # On push to "main", build or change infrastructure according to Terraform configuration files
-      # Note: It is recommended to set up a required "strict" status check in your repository for "Terraform Cloud". See the documentation on "strict" required status checks for more information: https://help.github.com/en/github/administering-a-repository/types-of-required-status-checks
-    - name: Terraform Apply
-      if: github.ref == 'refs/heads/"main"' && github.event_name == 'push'
-      run: terraform apply -auto-approve -input=false
+      # 6. Terraform Format Check
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive
+
+      # 7. Terraform Validation
+      - name: Terraform Validate
+        run: terraform validate
+
+      # 8. Generate Terraform Plan
+      - name: Terraform Plan
+        run: |
+          terraform plan \
+            -input=false \
+            -var-file=environments/dev/terraform.tfvars \
+            -out=tfplan
+
+      # 9. Apply Terraform Changes
+      - name: Terraform Apply
+        run: terraform apply -input=false -auto-approve tfplan
+
+      # 10. Deployment Summary
+      - name: Deployment Summary
+        if: success()
+        run: |
+          echo "## Azure Terraform Deployment" >> "$GITHUB_STEP_SUMMARY"
+          echo "Status: Deployment Successful" >> "$GITHUB_STEP_SUMMARY"
+          echo "Environment: DEV" >> "$GITHUB_STEP_SUMMARY"
