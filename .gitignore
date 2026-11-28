@@ -1,1 +1,23 @@
 
+# Terraform working directory
+.terraform/
+
+# Terraform state
+*.tfstate
+*.tfstate.*
+*.tfstate.backup
+
+# Terraform plan
+*.tfplan
+tfplan
+
+# Terraform variable files
+*.tfvars
+*.auto.tfvars
+
+# Keep example configuration
+!terraform.tfvars.example
+
+# Terraform crash logs
+crash.log
+crash.*.log
