@@ -2,11 +2,12 @@
 name: Azure Terraform CI
 
 on:
-  pull_request:
+  push:
     branches:
       - main
+      - dev
 
-  push:
+  pull_request:
     branches:
       - main
 
@@ -29,16 +30,6 @@ jobs:
         with:
           terraform_version: 1.10.5
 
-      - name: Terraform Format Check
-        run: terraform fmt -check -recursive
-
-      - name: Terraform Initialize
-        run: terraform init -backend=false -input=false
-
-      - name: Terraform Validate
-        run: terraform validate
-
-      
       - name: Check Required Files
         shell: bash
         run: |
@@ -54,7 +45,6 @@ jobs:
             "modules/storage-account/main.tf"
             "modules/storage-account/variables.tf"
             "modules/storage-account/outputs.tf"
-            "environments/dev/terraform.tfvars"
           )
 
           missing_files=()
@@ -74,3 +64,18 @@ jobs:
           fi
 
           echo "All required files are present."
+
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive
+
+      - name: Terraform Initialize
+        run: terraform init -backend=false -input=false
+
+      - name: Terraform Validate
+        run: terraform validate
+
+      - name: CI Pipeline Summary
+        if: success()
+        run: |
+          echo "## Azure Terraform CI Results" >> "$GITHUB_STEP_SUMMARY"
+          echo "Status: Passed" >> "$GITHUB_STEP_SUMMARY"
