@@ -23,11 +23,17 @@ permissions:
   pull-requests: write
 
 jobs:
+
+  # ==========================================
+  # JOB 1: TERRAFORM CODE VALIDATION
+  # ==========================================
+
   terraform-ci:
     name: Terraform Code Validation
     runs-on: ubuntu-latest
 
     steps:
+
       - name: Checkout Source Code
         uses: actions/checkout@v4
 
@@ -78,17 +84,26 @@ jobs:
         run: terraform init -backend=false -input=false
 
       - name: Terraform Validate
-        run: terraform validate
+        run: terraform validate -no-color
 
       - name: CI Pipeline Summary
         if: success()
         run: |
           echo "## Azure Terraform CI Results" >> "$GITHUB_STEP_SUMMARY"
           echo "Status: Passed" >> "$GITHUB_STEP_SUMMARY"
+          echo "Event: ${{ github.event_name }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Branch: ${{ github.ref_name }}" >> "$GITHUB_STEP_SUMMARY"
+
+  # ==========================================
+  # JOB 2: AUTOMATIC PULL REQUEST MERGE
+  # ==========================================
 
   auto-merge:
     name: Automatically Merge PR
-    needs: terraform-ci
+
+    needs:
+      - terraform-ci
+
     if: >-
       github.event_name == 'pull_request' &&
       github.event.pull_request.base.ref == 'main' &&
@@ -98,12 +113,21 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Source Code
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
-      - name: Check Mergeability
+      - name: Display PR Information
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          SOURCE_BRANCH: ${{ github.event.pull_request.head.ref }}
+          TARGET_BRANCH: ${{ github.event.pull_request.base.ref }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo "Pull Request: $PR_NUMBER"
+          echo "Source Branch: $SOURCE_BRANCH"
+          echo "Target Branch: $TARGET_BRANCH"
+          echo "Repository: $GH_REPO"
+          echo "Terraform CI: PASSED"
+
+      - name: Check Pull Request Status
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -111,7 +135,7 @@ jobs:
         run: |
           gh pr view "$PR_NUMBER" \
             --repo "$GH_REPO" \
-            --json mergeable,mergeStateStatus
+            --json state,isDraft,mergeable,mergeStateStatus
 
       - name: Automatically Merge into Main
         env:
@@ -121,4 +145,13 @@ jobs:
         run: |
           gh pr merge "$PR_NUMBER" \
             --repo "$GH_REPO" \
+            --auto \
             --merge
+
+      - name: Auto Merge Summary
+        if: success()
+        run: |
+          echo "## Azure Terraform Auto Merge" >> "$GITHUB_STEP_SUMMARY"
+          echo "Terraform CI: PASSED" >> "$GITHUB_STEP_SUMMARY"
+          echo "Pull Request: ${{ github.event.pull_request.number }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Auto-merge: Enabled" >> "$GITHUB_STEP_SUMMARY"
