@@ -105,4 +105,20 @@ jobs:
             -input=false \
             -var-file=terraform.tfvars \
             -out=tfplan
+      # 10. Apply Terraform Changes
+      - name: Terraform Apply
+        run: |
+          terraform apply \
+            -input=false \
+            -auto-approve \
+            tfplan
+
+      # 11. Deployment Summary
+      - name: Deployment Summary
+        if: success()
+        run: |
+          echo "## Azure Terraform Deployment" >> "$GITHUB_STEP_SUMMARY"
+          echo "Status: Deployment Successful" >> "$GITHUB_STEP_SUMMARY"
+          echo "Environment: DEV" >> "$GITHUB_STEP_SUMMARY"
+
 
