@@ -1,0 +1,124 @@
+name: Azure Terraform CD
+
+on:
+  push:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: azure-terraform-dev
+  cancel-in-progress: false
+
+jobs:
+  terraform-deployment:
+    name: Azure Infrastructure Deployment
+    runs-on: ubuntu-latest
+
+    environment: main
+
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_USE_AZUREAD: "true"
+
+      ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID || vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID || vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID || vars.AZURE_SUBSCRIPTION_ID }}
+
+    steps:
+
+      # 1. Checkout repository
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # 2. Install Terraform
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+
+      # 3. Check Azure configuration
+      - name: Check Azure Configuration
+        shell: bash
+        run: |
+          if [ -z "$ARM_CLIENT_ID" ]; then
+            echo "::error::AZURE_CLIENT_ID is missing"
+            exit 1
+          fi
+
+          if [ -z "$ARM_TENANT_ID" ]; then
+            echo "::error::AZURE_TENANT_ID is missing"
+            exit 1
+          fi
+
+          if [ -z "$ARM_SUBSCRIPTION_ID" ]; then
+            echo "::error::AZURE_SUBSCRIPTION_ID is missing"
+            exit 1
+          fi
+
+          echo "All Azure configuration values are available."
+
+      # 4. Authenticate with Azure using OIDC
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          auth-type: SERVICE_PRINCIPAL
+          client-id: ${{ secrets.AZURE_CLIENT_ID || vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID || vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID || vars.AZURE_SUBSCRIPTION_ID }}
+
+      # 5. Confirm successful Azure Login
+      - name: Azure Login Success Message
+        shell: bash
+        run: |
+          echo "=============================================="
+          echo "SUCCESS: Logged Successfully into Azure using OIDC."
+          echo "=============================================="
+
+          az account show \
+            --query "{SubscriptionName:name, SubscriptionId:id, TenantId:tenantId}" \
+            --output table
+      # 6. Terraform Initialization
+      - name: Terraform Init
+        run: |
+          terraform init \
+            -input=false \
+            -backend-config=environments/dev/backend.hcl
+
+      # 7. Terraform Format Check
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive
+      
+     # 8. Terraform Validation
+      - name: Terraform Validate
+        run: terraform validate
+
+      # 9. Generate Terraform Plan
+      - name: Terraform Plan
+        run: |
+          terraform plan \
+            -input=false \
+            -var-file=terraform.tfvars \
+            -out=tfplan
+      # 10. Apply Terraform Changes
+      - name: Terraform Apply
+        run: |
+          terraform apply \
+            -input=false \
+            -auto-approve \
+            tfplan
+
+      # 11. Deployment Summary
+      - name: Deployment Summary
+        if: success()
+        run: |
+          echo "## Azure Terraform Deployment" >> "$GITHUB_STEP_SUMMARY"
+          echo "Status: Deployment Successful" >> "$GITHUB_STEP_SUMMARY"
+          echo "Environment: DEV" >> "$GITHUB_STEP_SUMMARY"
+
+
