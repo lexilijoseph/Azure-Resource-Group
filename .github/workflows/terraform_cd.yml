@@ -64,7 +64,7 @@ jobs:
     name: Azure Infrastructure Deployment
     runs-on: ubuntu-latest
 
-    environment: dev
+    environment: main
 
     env:
       ARM_USE_OIDC: "true"
@@ -107,56 +107,3 @@ jobs:
           fi
 
           echo "All Azure configuration values are available."
-
-      # 4. Authenticate with Azure using OIDC
-      - name: Azure Login
-        uses: azure/login@v2
-        with:
-          auth-type: SERVICE_PRINCIPAL
-          client-id: ${{ env.ARM_CLIENT_ID }}
-          tenant-id: ${{ env.ARM_TENANT_ID }}
-          subscription-id: ${{ env.ARM_SUBSCRIPTION_ID }}
-
-      # 5. Verify Azure authentication
-      - name: Verify Azure Authentication
-        run: |
-          az account show --query "{subscription:name, subscriptionId:id, tenantId:tenantId}" --output table
-
-      # 6. Terraform Initialization
-      - name: Terraform Init
-        run: |
-          terraform init \
-            -input=false \
-            -backend-config=environments/dev/backend.hcl
-
-      # 7. Terraform Format Check
-      - name: Terraform Format Check
-        run: terraform fmt -check -recursive
-
-      # 8. Terraform Validation
-      - name: Terraform Validate
-        run: terraform validate
-
-      # 9. Generate Terraform Plan
-      - name: Terraform Plan
-        run: |
-          terraform plan \
-            -input=false \
-            -var-file=environments/dev/terraform.tfvars \
-            -out=tfplan
-
-      # 10. Apply Terraform Changes
-      - name: Terraform Apply
-        run: |
-          terraform apply \
-            -input=false \
-            -auto-approve \
-            tfplan
-
-      # 11. Deployment Summary
-      - name: Deployment Summary
-        if: success()
-        run: |
-          echo "## Azure Terraform Deployment" >> "$GITHUB_STEP_SUMMARY"
-          echo "Status: Deployment Successful" >> "$GITHUB_STEP_SUMMARY"
-          echo "Environment: DEV" >> "$GITHUB_STEP_SUMMARY"
